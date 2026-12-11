@@ -19,6 +19,8 @@
   .linha b { word-break: break-all; }
   .linha button { padding: 8px 12px; flex: none; }
   small { color: #9aa7b0; }
+  .botao { font-weight: 600; padding: 16px; border-radius: 10px; background: #2c343b; color: inherit; text-align: center; text-decoration: none; }
+  .botao[hidden] { display: none; }
   pre { margin: 8px 0 0; white-space: pre-wrap; word-break: break-word; font-size: .75rem; max-height: 320px; overflow: auto; }
 </style>
 </head>
@@ -27,6 +29,7 @@
   <h1>Nosso servidor Minecraft</h1>
   <div class="caixa" aria-live="polite"><span id="status">Conectando...</span><br><small id="hora"></small></div>
   <button id="ligar">Ligar</button>
+  <a class="botao" id="tailscale" href="tailscale://navigate" hidden>Abrir Tailscale</a>
   <button id="desligar">Desligar</button>
   <div class="caixa">
     Endereço
@@ -49,6 +52,10 @@ if (!/^mc-[a-z0-9]{24}$/.test(canal)) {
 const URL_CANAL = 'https://ntfy.sh/' + canal;
 const comandos = ['ligar', 'desligar', 'endereco', 'log'];
 
+// so o app de celular aceita o link tailscale://
+const noCelular = /Android|iPhone|iPad/i.test(navigator.userAgent);
+$('tailscale').hidden = !noCelular;
+
 for (const c of comandos) $(c).onclick = async () => {
   if (c === 'desligar' && !confirm('Desligar o servidor? Quem estiver jogando cai.')) return;
   $('status').textContent = 'Enviando...';
@@ -56,6 +63,7 @@ for (const c of comandos) $(c).onclick = async () => {
     const r = await fetch(URL_CANAL, { method: 'POST', body: c });
     if (!r.ok) throw 0;
     $('status').textContent = 'Pedido enviado. Aguardando o celular...';
+    if (c === 'ligar' && noCelular) location.href = 'tailscale://navigate';
   } catch { $('status').textContent = 'Falha ao enviar. Confira a internet.'; }
 };
 
