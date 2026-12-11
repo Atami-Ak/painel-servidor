@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nosso servidor</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #14181c; color: #e8ecef; }
+  main { max-width: 420px; margin: 0 auto; padding: 24px 16px; display: grid; gap: 12px; }
+  h1 { font-size: 1.4rem; margin: 0; }
+  button { font: inherit; font-weight: 600; padding: 16px; border: 0; border-radius: 10px; cursor: pointer; background: #2c343b; color: inherit; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  #ligar { background: #2f7d32; }
+  #desligar { background: #a63a32; }
+  .caixa { background: #1f262c; border-radius: 10px; padding: 14px; }
+  .linha { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
+  .linha b { word-break: break-all; }
+  .linha button { padding: 8px 12px; flex: none; }
+  small { color: #9aa7b0; }
+  pre { margin: 8px 0 0; white-space: pre-wrap; word-break: break-word; font-size: .75rem; max-height: 320px; overflow: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Nosso servidor Minecraft</h1>
+  <div class="caixa" aria-live="polite"><span id="status">Conectando...</span><br><small id="hora"></small></div>
+  <button id="ligar">Ligar</button>
+  <button id="desligar">Desligar</button>
+  <div class="caixa">
+    Endereço
+    <div class="linha"><b id="end">-</b><button data-copia="end">Copiar</button></div>
+    <div class="linha"><span>Porta <b id="porta">-</b></span><button data-copia="porta">Copiar</button></div>
+  </div>
+  <button id="endereco">Atualizar endereço</button>
+  <button id="log">Ver log</button>
+  <pre class="caixa" id="saida" hidden></pre>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+// o codigo do canal vem depois do # no link e nunca fica na pagina publicada
+const canal = location.hash.slice(1);
+if (!/^mc-[a-z0-9]{24}$/.test(canal)) {
+  $('status').textContent = 'Abra pelo link completo, com o código no final.';
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  throw new Error('sem codigo');
+}
+const URL_CANAL = 'https://ntfy.sh/' + canal;
+const comandos = ['ligar', 'desligar', 'endereco', 'log'];
+
+for (const c of comandos) $(c).onclick = async () => {
+  if (c === 'desligar' && !confirm('Desligar o servidor? Quem estiver jogando cai.')) return;
+  $('status').textContent = 'Enviando...';
+  try {
+    const r = await fetch(URL_CANAL, { method: 'POST', body: c });
+    if (!r.ok) throw 0;
+    $('status').textContent = 'Pedido enviado. Aguardando o celular...';
+  } catch { $('status').textContent = 'Falha ao enviar. Confira a internet.'; }
+};
+
+for (const b of document.querySelectorAll('[data-copia]'))
+  b.onclick = () => navigator.clipboard.writeText($(b.dataset.copia).textContent);
+
+const fonte = new EventSource(URL_CANAL + '/sse?since=1h');
+fonte.onopen = () => { if ($('status').textContent === 'Conectando...') $('status').textContent = 'Pronto.'; };
+fonte.onmessage = e => {
+  const { message, time } = JSON.parse(e.data);
+  if (!message || comandos.includes(message)) return;
+  if (message.startsWith('LOG\n')) {
+    $('saida').textContent = message.slice(4); $('saida').hidden = false;
+    $('status').textContent = 'Log recebido.'; return;
+  }
+  const end = message.match(/Endereco: (\S+)/), porta = message.match(/Porta: (\d+)/);
+  if (end && porta) { $('end').textContent = end[1]; $('porta').textContent = porta[1]; }
+  if (message.startsWith('Desligado')) $('end').textContent = $('porta').textContent = '-';
+  $('status').textContent = message.split('\n')[0].startsWith('Endereco') ? 'Servidor ligado.' : message.split('. Endereco')[0];
+  $('hora').textContent = 'Última resposta: ' + new Date(time * 1000).toLocaleTimeString('pt-BR');
+};
+</script>
+</body>
+</html>
